@@ -895,7 +895,7 @@ impl Workspace {
                                 language::text(cx, "workspace.screens.sessions"),
                                 language::text(cx, "workspace.screens.sessions_why"),
                                 ui::action_keys(&OpenSessions, None, cx),
-                                |this, window, cx| this.open_sessions(window, cx),
+                                |this, window, cx| this.show_sessions(window, cx),
                             ))
                             .item(entry(
                                 IconName::KeyRound,
@@ -4499,6 +4499,115 @@ exec /bin/cat >/dev/null
                 .expect("a new agent tab");
             assert_eq!(resumed.session_file.as_ref(), Some(&file));
             assert_eq!(resumed.cwd, root);
+        });
+    }
+
+    /// The `+` menu's last item, Recent sessions, opens the sessions screen;
+    /// each pick gets an agent tab of its own instead of replacing the
+    /// conversation in front, and a conversation a tab already has only shows
+    /// that tab.
+    #[gpui::test]
+    fn recent_sessions_opens_each_pick_in_its_own_tab(cx: &mut TestAppContext) {
+        use crate::features::sessions::SessionsEvent;
+
+        let (workspace, mut cx) = workspace_window(cx);
+        let root = std::env::temp_dir();
+        let first = root.join("recent-first.jsonl");
+        let second = root.join("recent-second.jsonl");
+        cx.update(|_, cx| {
+            cx.set_global(crate::features::session::InertTestBackend(
+                Default::default(),
+            ));
+            cx.bind_keys([gpui_kit::KeyBinding::new(
+                "ctrl-shift-o",
+                super::super::OpenSessions,
+                None,
+            )]);
+        });
+        for file in [&first, &second, &first] {
+            cx.update(|window, cx| {
+                workspace.update(cx, |ws, cx| {
+                    let at = gpui_kit::point(gpui_kit::px(10.), gpui_kit::px(10.));
+                    ws.open_workspace_add_menu(0, at, window, cx)
+                })
+            });
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            assert!(
+                cx.debug_bounds("menu-gentle::OpenSessions-keys").is_some(),
+                "the item shows its keys"
+            );
+            cx.simulate_keystrokes("up enter");
+            cx.run_until_parked();
+            let sessions = workspace.read_with(&cx, |ws, _| match &ws.overlay {
+                Some((super::super::Overlay::Sessions(view), _)) => view.clone(),
+                _ => panic!("Sessions is open"),
+            });
+            cx.update(|_, cx| {
+                sessions.update(cx, |_, cx| {
+                    cx.emit(SessionsEvent::Open {
+                        path: file.clone(),
+                        cwd: root.clone(),
+                    })
+                });
+            });
+            cx.run_until_parked();
+        }
+        workspace.read_with(&cx, |ws, _| {
+            assert!(ws.overlay.is_none(), "Sessions closed");
+            assert_eq!(ws.spaces[0].tabs.len(), 2, "one tab for each");
+            let shown = &ws.panes[&ws.focused_pane().unwrap()];
+            assert_eq!(shown.session_file.as_ref(), Some(&first));
+        });
+    }
+
+    /// The keys Recent sessions shows open that same screen: the pick gets a
+    /// tab of its own, though the agent in front is in the same folder.
+    #[gpui::test]
+    fn the_sessions_keys_open_recent_sessions(cx: &mut TestAppContext) {
+        use crate::features::sessions::SessionsEvent;
+
+        let (workspace, mut cx) = workspace_window(cx);
+        let root = std::env::temp_dir();
+        let file = root.join("recent-by-keys.jsonl");
+        cx.update(|window, cx| {
+            cx.set_global(crate::features::session::InertTestBackend(
+                Default::default(),
+            ));
+            cx.bind_keys([gpui_kit::KeyBinding::new(
+                "ctrl-shift-o",
+                super::super::OpenSessions,
+                None,
+            )]);
+            workspace.update(cx, |ws, cx| {
+                ws.open_tab(PaneKind::Agent, ws.root(), None, None, window, cx)
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.simulate_keystrokes("ctrl-shift-o");
+        cx.run_until_parked();
+        let sessions = workspace.read_with(&cx, |ws, _| match &ws.overlay {
+            Some((super::super::Overlay::Sessions(view), _)) => view.clone(),
+            _ => panic!("Sessions is open"),
+        });
+        cx.update(|_, cx| {
+            sessions.update(cx, |_, cx| {
+                cx.emit(SessionsEvent::Open {
+                    path: file.clone(),
+                    cwd: root.clone(),
+                })
+            });
+        });
+        cx.run_until_parked();
+        workspace.read_with(&cx, |ws, _| {
+            assert_eq!(ws.spaces[0].tabs.len(), 2);
+            let shown = &ws.panes[&ws.focused_pane().unwrap()];
+            assert_eq!(shown.session_file.as_ref(), Some(&file));
         });
     }
 

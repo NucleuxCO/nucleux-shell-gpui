@@ -88,7 +88,7 @@ impl Workspace {
 
     /// The agent the workspace's tabs act on, as `active_session` does for
     /// the shown workspace.
-    fn space_active_session(&self, index: usize) -> Option<Entity<SessionView>> {
+    pub(super) fn space_active_session(&self, index: usize) -> Option<Entity<SessionView>> {
         let space = self.spaces.get(index)?;
         let session = |id: &PaneId| self.panes.get(id).and_then(|p| p.session.clone());
         let shown = space.tabs.get(space.active)?;

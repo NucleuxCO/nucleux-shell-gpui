@@ -946,7 +946,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_sessions(window, cx);
+        self.show_sessions(window, cx);
     }
 
     pub(super) fn on_open_palette(

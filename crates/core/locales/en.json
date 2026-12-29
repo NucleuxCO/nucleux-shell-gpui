@@ -2141,6 +2141,7 @@
   "workspace.menu.new_workspace": "New workspace",
   "workspace.menu.project_group": "Project group…",
   "workspace.menu.project_group_placeholder": "Group name (empty to ungroup)",
+  "workspace.menu.recent_sessions": "Recent sessions",
   "workspace.menu.rename": "Rename",
   "workspace.move_agent.ok": "Move",
   "workspace.move_agent.title.prefix": "Move this agent to",

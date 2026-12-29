@@ -1209,6 +1209,9 @@ impl Workspace {
             agent,
             terminal,
             resume,
+            // The list of a folder's past sessions comes from this
+            // computer's files, which don't hold that machine's.
+            recent: None,
         };
         self.open_add_menu(ADD_MENU, position, actions, window, cx);
         self.machine_spaces.add_menu = Some((machine.to_owned(), root.to_owned()));

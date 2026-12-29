@@ -2141,6 +2141,7 @@
   "workspace.menu.new_workspace": "Espacio de trabajo nuevo",
   "workspace.menu.project_group": "Grupo de proyecto…",
   "workspace.menu.project_group_placeholder": "Nombre del grupo (vacío para desagrupar)",
+  "workspace.menu.recent_sessions": "Sesiones recientes",
   "workspace.menu.rename": "Renombrar",
   "workspace.move_agent.ok": "Mover",
   "workspace.move_agent.title.prefix": "¿Mover este agente a",

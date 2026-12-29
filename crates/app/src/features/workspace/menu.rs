@@ -83,11 +83,13 @@ pub(super) fn deferred_item(
 
 /// The items of a workspace's `+` menu ([`Workspace::open_add_menu`]):
 /// without `terminal` New terminal isn't offered; without `resume`,
-/// Continue last session shows greyed.
+/// Continue last session shows greyed; without `recent`, Recent sessions
+/// isn't offered.
 pub(super) struct AddMenu {
     pub agent: AddMenuAction,
     pub terminal: Option<AddMenuAction>,
     pub resume: Option<AddMenuAction>,
+    pub recent: Option<AddMenuAction>,
 }
 
 /// Where a workspace menu was opened from: the inline rename field draws in
@@ -188,8 +190,8 @@ impl Workspace {
     }
 
     /// The plus in a workspace row opens a menu of ways to start a tab there
-    /// (agent, terminal, or continuing its last session), independent of the
-    /// row's selection and drag handlers.
+    /// (agent, terminal, continuing its last session, or picking one of its
+    /// recent ones), independent of the row's selection and drag handlers.
     pub(super) fn open_workspace_add_menu(
         &mut self,
         index: usize,
@@ -218,14 +220,20 @@ impl Workspace {
                     this.continue_last_session_in(index, window, cx);
                 }
             })),
+            recent: Some(Rc::new(move |this, window, cx| {
+                if let Some(index) = this.spaces.iter().position(|space| space.id == id) {
+                    this.open_recent_sessions(index, window, cx);
+                }
+            })),
         };
         self.open_add_menu("workspace-add-menu", position, actions, window, cx);
     }
 
     /// A workspace's `+` menu, local or on another machine: New agent, New
-    /// terminal (when `actions` has one) and Continue last session (greyed
-    /// without one). An item closes the menu, then acts once the popup's
-    /// event dispatch is left (it may construct a session and its backend).
+    /// terminal (when `actions` has one), Continue last session (greyed
+    /// without one) and Recent sessions (when `actions` has one). An item
+    /// closes the menu, then acts once the popup's event dispatch is left (it
+    /// may construct a session and its backend).
     pub(super) fn open_add_menu(
         &mut self,
         key: &'static str,
@@ -247,6 +255,7 @@ impl Workspace {
                     agent,
                     terminal,
                     resume,
+                    recent,
                 } = actions;
                 let new_agent = item(
                     "workspace.menu.new_agent",
@@ -265,13 +274,25 @@ impl Workspace {
                     IconName::RotateCcwClock,
                     resume,
                 );
+                // With its keys, as the workspace's other keyed menu items
+                // show theirs.
+                let recent = recent.map(|recent| {
+                    let label = language::text(cx, "workspace.menu.recent_sessions");
+                    let item =
+                        keyed_menu_item(label, &OpenSessions).icon(Icon::new(IconName::List));
+                    deferred_item(item, &weak, Some(recent))
+                });
                 let mut menu = menu
                     .min_w(rems(160. / 16.).to_pixels(window.rem_size()))
                     .item(new_agent);
                 if let Some(new_terminal) = new_terminal {
                     menu = menu.item(new_terminal);
                 }
-                menu.item(resume)
+                menu = menu.item(resume);
+                if let Some(recent) = recent {
+                    menu = menu.item(recent);
+                }
+                menu
             },
             window,
             cx,

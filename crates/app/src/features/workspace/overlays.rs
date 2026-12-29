@@ -241,7 +241,7 @@ impl Workspace {
         let tab = self.active_session();
         match action {
             PaletteAction::Providers => self.open_providers(window, cx),
-            PaletteAction::Sessions => self.open_sessions(window, cx),
+            PaletteAction::Sessions => self.show_sessions(window, cx),
             PaletteAction::Profiles => self.open_profiles(window, cx),
             PaletteAction::Usage => self.open_usage(window, cx),
             PaletteAction::Memory => self.open_memory(None, Default::default(), window, cx),
@@ -1093,6 +1093,32 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.show_conversation(path, cwd, None, window, cx);
+    }
+
+    /// Like [`Self::open_conversation`], but a conversation no tab has opens
+    /// in a new agent tab of workspace `space` (its `Space::id`): no agent
+    /// switches away from the one it shows. Nothing opens once that
+    /// workspace was removed.
+    pub(super) fn open_conversation_in_own_tab(
+        &mut self,
+        space: u64,
+        path: PathBuf,
+        cwd: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_conversation(path, cwd, Some(space), window, cx);
+    }
+
+    fn show_conversation(
+        &mut self,
+        path: PathBuf,
+        cwd: PathBuf,
+        own_tab: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let front = self.focused_pane();
         let open = self.keyed_conversations(front, cx);
         // The one in front may have it under another folder's path: only then
@@ -1115,7 +1141,7 @@ impl Workspace {
         // Chosen now: the user may show another tab meanwhile.
         let agent = self
             .active_session()
-            .filter(|tab| *tab.read(cx).cwd() == cwd);
+            .filter(|tab| own_tab.is_none() && *tab.read(cx).cwd() == cwd);
         cx.spawn_in(window, async move |this, cx| {
             let resolved = cx
                 .background_executor()
@@ -1139,7 +1165,19 @@ impl Workspace {
                     agent.filter(|agent| panes.any(|pane| pane.session.as_ref() == Some(agent)));
                 match agent {
                     Some(tab) => tab.update(cx, |s, cx| s.open_session(path, cx)),
-                    None => this.open_tab(PaneKind::Agent, cwd, None, Some(path), window, cx),
+                    None => {
+                        if let Some(space) = own_tab {
+                            // It may have moved or been removed meanwhile.
+                            let Some(index) = this.spaces.iter().position(|s| s.id == space) else {
+                                return;
+                            };
+                            if index != this.current {
+                                this.switch_workspace(index, window, cx);
+                            }
+                            this.spaces[index].sidebar_expanded = true;
+                        }
+                        this.open_tab(PaneKind::Agent, cwd, None, Some(path), window, cx);
+                    }
                 }
             });
         })
@@ -1201,7 +1239,7 @@ impl Workspace {
     /// The Sessions screen named a conversation in its file: the tabs that
     /// show it without running it take that name (built ones at once, saved
     /// ones on their tab until built).
-    fn show_renamed(&mut self, files: &[PathBuf], name: &str, cx: &mut Context<Self>) {
+    pub(super) fn show_renamed(&mut self, files: &[PathBuf], name: &str, cx: &mut Context<Self>) {
         for session in self.sessions() {
             let shown = session
                 .read(cx)
